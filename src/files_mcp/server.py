@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 
 from .cloud import cloud_backend
 from .core import DEFAULT_CHARS, MAX_INLINE_BYTES, Store, decode_text, is_probably_text, page
+from .pdf import extract_pdf_text, is_pdf
 from .webui import INDEX_HTML
 
 log = logging.getLogger("filesmcp")
@@ -78,10 +79,27 @@ def t_file_info(file_id: str) -> dict:
 
 
 def t_file_read_text(file_id: str, offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
-    """Read a stored file as UTF-8 text (with replacement for invalid bytes). Paginated via offset/next_offset."""
+    """Read a file as text. PDFs are extracted locally (with OCR fallback); other files are decoded as UTF-8. Paginated."""
     rec, data = STORE.read_bytes(file_id)
+    if is_pdf(rec.get("mime"), data):
+        result = extract_pdf_text(data)
+        meta = {"file": rec, "format": "pdf", **{k: v for k, v in result.items() if k != "text"}}
+        return page(meta, result["text"], f"pdf:{file_id}", offset, max_chars)
     text = decode_text(data)
     return page({"file": rec, "encoding": "utf-8"}, text, f"file:{file_id}", offset, max_chars)
+
+
+def t_file_extract_text(file_id: str, pages: str | None = None, ocr: bool = True,
+                        offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
+    """Extract text from a PDF stored in FilesMCP. pages: '2', '1-3', '1,4' or omitted for all. Paginated."""
+    rec, data = STORE.read_bytes(file_id)
+    if not is_pdf(rec.get("mime"), data):
+        raise ValueError("Il file non è un PDF")
+    result = extract_pdf_text(data, pages=pages, ocr=ocr)
+    meta = {"file": rec, "format": "pdf", "pages": pages, "ocr": ocr,
+            **{k: v for k, v in result.items() if k != "text"}}
+    key = f"pdf:{file_id}:{pages or 'all'}:{bool(ocr)}"
+    return page(meta, result["text"], key, offset, max_chars)
 
 
 def t_file_read_base64(file_id: str) -> dict:
@@ -128,6 +146,7 @@ TOOLS = [
     t_files_list,
     t_file_info,
     t_file_read_text,
+    t_file_extract_text,
     t_file_read_base64,
     t_file_import_base64,
     t_file_delete,
@@ -139,7 +158,8 @@ TOOLS = [
 INSTRUCTIONS = (
     "FilesMCP espone file generici caricati dall'utente tramite interfaccia web. "
     "Usa files_list per vedere i file disponibili, file_info per i metadati, file_read_text per leggere file di testo "
-    "(paginato con offset/next_offset), file_read_base64 per file binari piccoli. "
+    "e PDF (estrazione locale, paginata con offset/next_offset), file_extract_text per scegliere le pagine di un PDF "
+    "e vedere se è stato usato OCR, file_read_base64 per file binari piccoli. "
     "Se ti serve un file che non è presente, usa request_file: l'utente lo vedrà nella UI web e potrà caricarlo; "
     "poi controlla requests_list o files_list. file_import_base64 permette di caricare file piccoli direttamente via MCP. "
     "I file grandi vanno caricati dalla UI web."
@@ -201,7 +221,14 @@ def build_mcp():
     def res_file(file_id: str) -> str:
         rec, data = STORE.read_bytes(file_id)
         out = dict(rec)
-        if rec.get("is_text") and len(data) <= 200_000:
+        if is_pdf(rec.get("mime"), data):
+            result = extract_pdf_text(data, ocr=False)
+            out["pdf"] = {k: v for k, v in result.items() if k != "text"}
+            if result["text"]:
+                out["content_text"] = result["text"][:200_000]
+            else:
+                out["content_note"] = "PDF senza testo estraibile: usa file_extract_text con ocr=true."
+        elif rec.get("is_text") and len(data) <= 200_000:
             out["content_text"] = decode_text(data)
         else:
             out["content_note"] = "Usa file_read_text/file_read_base64 per il contenuto."

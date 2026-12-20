@@ -9,7 +9,8 @@ Ispirato a [veronne2010/fit-mcp](https://github.com/veronne2010/fit-mcp), ma sen
 - **MCP HTTP** su `/mcp` (Streamable HTTP, stateless) con tool per:
   - elencare file (`files_list`)
   - leggere metadati (`file_info`)
-  - leggere contenuto testo (`file_read_text`, paginato)
+  - leggere contenuto testo e PDF (`file_read_text`, paginato)
+  - estrarre testo dai PDF scegliendo pagine e OCR (`file_extract_text`, paginato)
   - leggere contenuto binario piccolo in base64 (`file_read_base64`)
   - caricare file piccoli via MCP (`file_import_base64`)
   - cancellare file (`file_delete`)
@@ -28,7 +29,8 @@ Ispirato a [veronne2010/fit-mcp](https://github.com/veronne2010/fit-mcp), ma sen
 | `storage_info` | Info storage e contatori |
 | `files_list(query?, limit?)` | Elenco file |
 | `file_info(file_id)` | Metadati file |
-| `file_read_text(file_id, offset?, max_chars?)` | Legge testo (paginato) |
+| `file_read_text(file_id, offset?, max_chars?)` | Legge testo; per i PDF estrae il testo localmente (paginato) |
+| `file_extract_text(file_id, pages?, ocr?, offset?, max_chars?)` | Estrae testo da PDF: `pages="1-3"`, `ocr=false` per disattivare OCR |
 | `file_read_base64(file_id)` | Contenuto base64 (file piccoli, <=5MB) |
 | `file_import_base64(name, data_base64, notes?)` | Upload file piccolo via MCP |
 | `file_delete(file_id)` | Elimina file |
@@ -78,6 +80,17 @@ claude mcp add --transport http files-mcp http://127.0.0.1:8000/mcp --header "Au
 3. L'utente carica il file dalla UI dentro quella richiesta.
 4. L'agente trova il file con `requests_list(status="fulfilled")` o `files_list()` e lo legge con `file_read_text` / `file_read_base64`.
 
+## Estrazione testo dai PDF
+
+I PDF vengono riconosciuti dal MIME `application/pdf` o dalla firma `%PDF-`. `file_read_text` li gestisce automaticamente; `file_extract_text` permette di scegliere le pagine (`"2"`, `"1-3"`, `"1,4"`, omesso = tutte) e di disattivare l'OCR con `ocr=false`.
+
+- Testo nativo: PyMuPDF gestisce anche stream compressi con `/FlateDecode` e mantiene l'ordine di lettura, con intestazioni `===== Pagina N =====` nei documenti multipagina.
+- Scansioni: se una pagina ha poco o nessun testo estraibile, viene usato RapidOCR (modelli locali, nessun servizio esterno). La risposta include `ocr_used`, `ocr_pages`, `pages_total`, `pages_processed`, `method` e `warnings`.
+- Limiti: massimo 200 pagine per richiesta e 2.000.000 caratteri di testo; la paginazione usa `offset` / `next_offset` come per gli altri file.
+- Il file originale non viene modificato. Risorse MCP: `files://{file_id}` include metadati PDF e testo (senza OCR).
+
+Dipendenze: `PyMuPDF` (estrazione) e `rapidocr-onnxruntime` + `numpy` (OCR). Tutto avviene localmente sul server; su Vercel queste dipendenze aumentano la dimensione del bundle ma restano sotto il limite standard.
+
 ## Variabili d'ambiente
 
 | Variabile | Obbligatoria | Default | Descrizione |
@@ -91,5 +104,14 @@ claude mcp add --transport http files-mcp http://127.0.0.1:8000/mcp --header "Au
 
 - Autenticazione semplice a token condiviso (adatto a uso personale/self-hosted).
 - Lo storage è una cartella locale: su deploy serverless effimero i file non persistono; per produzione usa un volume persistente/VPS.
-- `file_read_text` è paginato per evitare risposte enormi; per binari usa `file_read_base64` (limite 5MB) o scarica dalla UI.
+- `file_read_text` / `file_extract_text` sono paginati per evitare risposte enormi; per binari non-PDF usa `file_read_base64` (limite 5MB) o scarica dalla UI.
 - Nessun filtro per tipo file: puoi caricare qualunque estensione/formato.
+
+## Test
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Le prove generano PDF nativi, multipagina e scansionati in cartelle temporanee; l'OCR viene verificato con una sostituzione della funzione di rendering, senza richiedere repository di file esterni.
