@@ -79,6 +79,7 @@ claude mcp add --transport http files-mcp http://127.0.0.1:8000/mcp --header "Au
 2. La richiesta appare nella UI web (sezione "Richieste file dall'agente").
 3. L'utente carica il file dalla UI dentro quella richiesta.
 4. L'agente trova il file con `requests_list(status="fulfilled")` o `files_list()` e lo legge con `file_read_text` / `file_read_base64`.
+5. Con `mcp` 2.x i tool restituiscono anche `structuredContent` oltre a `content[0].text`, così i connettori che leggono solo i dati strutturati vedono comunque il risultato.
 
 ## Estrazione testo dai PDF
 

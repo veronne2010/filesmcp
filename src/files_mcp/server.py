@@ -65,17 +65,17 @@ async def bg(fn, *a, **k):
 
 
 # ---- MCP tool implementations ----
-def t_storage_info() -> dict:
+def t_storage_info() -> dict[str, Any]:
     """Show storage info: data directory, file count, total size, pending requests."""
     return STORE.info()
 
 
-def t_files_list(query: str | None = None, limit: int = 100) -> dict:
+def t_files_list(query: str | None = None, limit: int = 100) -> dict[str, Any]:
     """List stored files. Optional query filters by name/id/notes/mime."""
     return {"files": STORE.list_files(query, limit)}
 
 
-def t_file_info(file_id: str) -> dict:
+def t_file_info(file_id: str) -> dict[str, Any]:
     """Get metadata for a stored file."""
     return STORE.get_file(file_id)
 
@@ -89,7 +89,7 @@ def _pdf_content(result: dict) -> str:
     return f"[PDF senza testo estraibile{detail}]"
 
 
-def t_file_read_text(file_id: str, offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
+def t_file_read_text(file_id: str, offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict[str, Any]:
     """Read a file as text. PDFs are extracted locally (with optional OCR); other files are decoded as UTF-8. Paginated."""
     rec, data = STORE.read_bytes(file_id)
     if is_pdf(rec.get("mime"), data, rec.get("name")):
@@ -101,7 +101,7 @@ def t_file_read_text(file_id: str, offset: int = 0, max_chars: int = DEFAULT_CHA
 
 
 def t_file_extract_text(file_id: str, pages: str | None = None, ocr: bool = True,
-                        offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
+                        offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict[str, Any]:
     """Extract text from a PDF stored in FilesMCP. pages: '2', '1-3', '1,4' or omitted for all. OCR requires the optional extra."""
     rec, data = STORE.read_bytes(file_id)
     if not is_pdf(rec.get("mime"), data, rec.get("name")):
@@ -113,7 +113,7 @@ def t_file_extract_text(file_id: str, pages: str | None = None, ocr: bool = True
     return page(meta, _pdf_content(result), key, offset, max_chars)
 
 
-def t_file_read_base64(file_id: str) -> dict:
+def t_file_read_base64(file_id: str) -> dict[str, Any]:
     """Return a stored file content as base64. Use for binary files (max 5MB)."""
     rec, data = STORE.read_bytes(file_id)
     if len(data) > MAX_INLINE_BYTES:
@@ -121,7 +121,7 @@ def t_file_read_base64(file_id: str) -> dict:
     return {"file": rec, "encoding": "base64", "data_base64": base64.b64encode(data).decode("ascii")}
 
 
-def t_file_import_base64(name: str, data_base64: str, notes: str = "") -> dict:
+def t_file_import_base64(name: str, data_base64: str, notes: str = "") -> dict[str, Any]:
     """Import/upload a file sent as base64. Use for small files (max ~5MB decoded)."""
     try:
         data = base64.b64decode(data_base64, validate=True)
@@ -132,22 +132,22 @@ def t_file_import_base64(name: str, data_base64: str, notes: str = "") -> dict:
     return STORE.import_bytes(data, name, notes=notes, source="mcp-base64")
 
 
-def t_file_delete(file_id: str) -> dict:
+def t_file_delete(file_id: str) -> dict[str, Any]:
     """Delete a stored file."""
     return STORE.delete_file(file_id)
 
 
-def t_request_file(title: str, description: str = "", suggested_name: str = "") -> dict:
+def t_request_file(title: str, description: str = "", suggested_name: str = "") -> dict[str, Any]:
     """Ask the human user to upload a file via the web UI. Creates a pending request the user can see and fulfill."""
     return STORE.create_request(title, description, suggested_name)
 
 
-def t_requests_list(status: str | None = None) -> dict:
+def t_requests_list(status: str | None = None) -> dict[str, Any]:
     """List file requests. status filter: pending, fulfilled, cancelled (or omit for all)."""
     return {"requests": STORE.list_requests(status)}
 
 
-def t_request_cancel(request_id: str) -> dict:
+def t_request_cancel(request_id: str) -> dict[str, Any]:
     """Cancel a pending file request."""
     return STORE.resolve_request(request_id, "cancelled")
 
@@ -222,7 +222,10 @@ def build_mcp():
         Srv("files-mcp", instructions=INSTRUCTIONS, stateless_http=True, json_response=True,
             transport_security=_transport_security())
     for fn in TOOLS:
-        srv.tool(name=fn.__name__[2:])(_aio(fn))
+        kwargs = {"name": fn.__name__[2:]}
+        if v2:
+            kwargs["structured_output"] = True
+        srv.tool(**kwargs)(_aio(fn))
 
     @srv.resource("files://list", mime_type="application/json")
     def res_list() -> str:

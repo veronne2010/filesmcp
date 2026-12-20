@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 try:
@@ -151,6 +153,17 @@ def test_file_read_text_pagination(tmp_path):
     second = server.t_file_read_text(rec["id"], offset=first["next_offset"], max_chars=1000)
     assert second["offset"] == first["next_offset"]
     assert second["content"] != first["content"]
+
+
+def test_tools_expose_structured_content(tmp_path):
+    store = make_store(tmp_path)
+    rec = store.import_bytes(make_native_pdf(tmp_path), "native.pdf")
+    srv, v2 = server.build_mcp()
+    if not v2:
+        pytest.skip("mcp 1.x non espone structuredContent")
+    result = asyncio.run(srv.call_tool("file_read_text", {"file_id": rec["id"]}))
+    assert result.structured_content["status"] == "ok"
+    assert "Paragrafo uno" in result.structured_content["content"]
 
 
 def test_file_extract_text_tool(tmp_path):
