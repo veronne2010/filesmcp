@@ -1,2 +1,6 @@
-# Optional Vercel entrypoint (note: filesystem is ephemeral on Vercel).
-from files_mcp.server import app  # noqa: F401
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from files_mcp.server import app

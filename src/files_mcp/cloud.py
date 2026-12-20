@@ -38,6 +38,8 @@ class B2Storage:
                 s3={"addressing_style": "path"},
                 retries={"max_attempts": 3, "mode": "standard"},
                 signature_version="s3v4",
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
             ),
         )
 
