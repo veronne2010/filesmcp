@@ -90,7 +90,7 @@ I PDF vengono riconosciuti dal MIME `application/pdf`, dal nome `.pdf` o dalla f
 - Il file originale non viene modificato. Risorse MCP: `files://{file_id}` include metadati PDF e testo (senza OCR).
 
 Dipendenze base: `PyMuPDF` 1.x (la 2.x trascina onnxruntime/numpy e supera il limite Vercel) per l'estrazione. L'OCR è opzionale:
-  `pip install "files-mcp[ocr]"` (oppure `pip install rapidocr-onnxruntime`) su installazioni self-hosted/VPS. Non è incluso nel deploy Vercel perché il stack OCR supera il limite di 500 MB; senza OCR le pagine scansionate restituiscono `status="needs_ocr"`, un messaggio nel `content` e `ocr_used=false`. Per verificare il deployment: `GET /health` riporta `pdf_extraction` e `ocr_available`.
+  `pip install "files-mcp[ocr]"` (oppure `pip install rapidocr-onnxruntime`) su installazioni self-hosted/VPS. Non è incluso nel deploy Vercel: il limite della Function è 225 MB e uno stack OCR con OpenCV/ONNX supera quel limite; inoltre un `installCommand` custom disabilita l'ottimizzazione automatica del bundle. Senza OCR le pagine scansionate restituiscono `status="needs_ocr"`, un messaggio nel `content` e `ocr_used=false`. Per verificare il deployment: `GET /health` riporta `pdf_extraction` e `ocr_available`.
 
 
 ## Variabili d'ambiente
