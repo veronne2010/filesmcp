@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import functools
+import importlib.util
 import hmac
 import json
 import logging
@@ -12,6 +13,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
+from . import pdf as pdfmod
 from .cloud import cloud_backend
 from .core import DEFAULT_CHARS, MAX_INLINE_BYTES, Store, decode_text, is_probably_text, page
 from .pdf import extract_pdf_text, is_pdf
@@ -78,13 +80,22 @@ def t_file_info(file_id: str) -> dict:
     return STORE.get_file(file_id)
 
 
+def _pdf_content(result: dict) -> str:
+    text = result.get("text") or ""
+    if text.strip():
+        return text
+    warnings = result.get("warnings") or []
+    detail = ": " + "; ".join(str(w) for w in warnings) if warnings else ""
+    return f"[PDF senza testo estraibile{detail}]"
+
+
 def t_file_read_text(file_id: str, offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
-    """Read a file as text. PDFs are extracted locally (with OCR fallback); other files are decoded as UTF-8. Paginated."""
+    """Read a file as text. PDFs are extracted locally (with optional OCR); other files are decoded as UTF-8. Paginated."""
     rec, data = STORE.read_bytes(file_id)
-    if is_pdf(rec.get("mime"), data):
+    if is_pdf(rec.get("mime"), data, rec.get("name")):
         result = extract_pdf_text(data)
         meta = {"file": rec, "format": "pdf", **{k: v for k, v in result.items() if k != "text"}}
-        return page(meta, result["text"], f"pdf:{file_id}", offset, max_chars)
+        return page(meta, _pdf_content(result), f"pdf:{file_id}", offset, max_chars)
     text = decode_text(data)
     return page({"file": rec, "encoding": "utf-8"}, text, f"file:{file_id}", offset, max_chars)
 
@@ -93,13 +104,13 @@ def t_file_extract_text(file_id: str, pages: str | None = None, ocr: bool = True
                         offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
     """Extract text from a PDF stored in FilesMCP. pages: '2', '1-3', '1,4' or omitted for all. OCR requires the optional extra."""
     rec, data = STORE.read_bytes(file_id)
-    if not is_pdf(rec.get("mime"), data):
+    if not is_pdf(rec.get("mime"), data, rec.get("name")):
         raise ValueError("Il file non è un PDF")
     result = extract_pdf_text(data, pages=pages, ocr=ocr)
     meta = {"file": rec, "format": "pdf", "pages": pages, "ocr": ocr,
             **{k: v for k, v in result.items() if k != "text"}}
     key = f"pdf:{file_id}:{pages or 'all'}:{bool(ocr)}"
-    return page(meta, result["text"], key, offset, max_chars)
+    return page(meta, _pdf_content(result), key, offset, max_chars)
 
 
 def t_file_read_base64(file_id: str) -> dict:
@@ -270,7 +281,15 @@ async def index():
 
 @api.get("/health")
 async def health():
-    return {"ok": True, "app": "FilesMCP", "token_configured": bool(_token())}
+    return {
+        "ok": True,
+        "app": "FilesMCP",
+        "token_configured": bool(_token()),
+        "pdf_extraction": pdfmod.fitz is not None,
+        "ocr_available": importlib.util.find_spec("numpy") is not None
+        and importlib.util.find_spec("onnxruntime") is not None
+        and importlib.util.find_spec("rapidocr_onnxruntime") is not None,
+    }
 
 
 @api.get("/api/status", dependencies=[Depends(auth)])

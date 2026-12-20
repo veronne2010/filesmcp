@@ -18,9 +18,13 @@ _OCR_ENGINE = None
 _OCR_LOCK = threading.Lock()
 
 
-def is_pdf(mime: str | None, data: bytes) -> bool:
-    """Return True for PDF files, by MIME type or %PDF- signature."""
-    return (mime or "").strip().lower() == "application/pdf" or bytes(data[:5]) == b"%PDF-"
+def is_pdf(mime: str | None, data: bytes, name: str | None = None) -> bool:
+    """Return True for PDF files, by MIME type, filename or %PDF- signature."""
+    if (mime or "").strip().lower() == "application/pdf":
+        return True
+    if (name or "").lower().endswith(".pdf"):
+        return True
+    return b"%PDF-" in bytes(data[:1024])
 
 
 def parse_pages(spec: str | None, total: int) -> tuple[list[int], str | None]:
@@ -109,7 +113,7 @@ def extract_pdf_text(data: bytes, pages: str | None = None, ocr: bool = True) ->
     """Extract text from a PDF. Handles FlateDecode, multipage files and optional local OCR."""
     if fitz is None:
         raise RuntimeError("PyMuPDF non installato (pip install PyMuPDF)")
-    if not bytes(data[:5]) == b"%PDF-":
+    if not is_pdf(None, data):
         raise ValueError("Il file non sembra un PDF valido (firma %PDF- assente)")
     try:
         doc = fitz.open(stream=bytes(data), filetype="pdf")
@@ -149,8 +153,16 @@ def extract_pdf_text(data: bytes, pages: str | None = None, ocr: bool = True) ->
             used_chars += len(block) + 2
         if truncated:
             warnings.append(f"Testo troncato a {MAX_TEXT_CHARS} caratteri")
+        text = "\n\n".join(chunks).strip()
+        if text:
+            status = "ok"
+        elif ocr:
+            status = "needs_ocr"
+        else:
+            status = "no_text"
         return {
-            "text": "\n\n".join(chunks).strip(),
+            "text": text,
+            "status": status,
             "pages_total": total,
             "pages_processed": selected[: len(chunks)],
             "ocr_used": bool(ocr_pages),

@@ -171,3 +171,27 @@ def test_non_pdf_text_unchanged(tmp_path):
     assert out["encoding"] == "utf-8"
     assert out["content"] == "ciao mondo"
     assert out["total_chars"] == 10
+
+
+def test_is_pdf_with_leading_bytes_or_filename():
+    assert pdfmod.is_pdf("application/octet-stream", b"\xef\xbb\xbf%PDF-1.7\n")
+    assert pdfmod.is_pdf(None, b"qualunque", "Termini.pdf")
+    assert not pdfmod.is_pdf(None, b"qualunque", "Termini.txt")
+
+
+def test_extract_status_ok_and_needs_ocr(monkeypatch, tmp_path):
+    assert pdfmod.extract_pdf_text(make_native_pdf(tmp_path), ocr=False)["status"] == "ok"
+    monkeypatch.setattr(pdfmod, "_ocr_page", lambda page: ("", "OCR non disponibile"))
+    result = pdfmod.extract_pdf_text(make_scanned_pdf(tmp_path))
+    assert result["status"] == "needs_ocr"
+    assert result["text"] == ""
+
+
+def test_file_read_text_no_text_returns_explicit_content(monkeypatch, tmp_path):
+    store = make_store(tmp_path)
+    rec = store.import_bytes(make_scanned_pdf(tmp_path), "scansione.pdf")
+    monkeypatch.setattr(pdfmod, "_ocr_page", lambda page: ("", "OCR non disponibile"))
+    out = server.t_file_read_text(rec["id"])
+    assert out["status"] == "needs_ocr"
+    assert "PDF senza testo estraibile" in out["content"]
+    assert "OCR non disponibile" in out["content"]
