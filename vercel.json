@@ -1,5 +1,4 @@
 {
-  "installCommand": "pip install --no-cache-dir -r requirements-vercel.txt && pip install --no-cache-dir --no-deps \"rapidocr-onnxruntime>=1.2.0\"",
   "functions": {
     "api/index.py": {
       "maxDuration": 60

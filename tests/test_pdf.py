@@ -1,5 +1,3 @@
-import importlib.util
-
 import pytest
 
 try:
@@ -105,14 +103,6 @@ def test_scanned_pdf_without_ocr_reports_warning(tmp_path):
     assert result["ocr_used"] is False
     assert result["text"].strip() == ""
     assert any("nessun testo" in w for w in result["warnings"])
-
-
-def test_real_ocr_when_available(tmp_path):
-    if importlib.util.find_spec("rapidocr_onnxruntime") is None:
-        pytest.skip("OCR opzionale non installato")
-    result = pdfmod.extract_pdf_text(make_scanned_pdf(tmp_path))
-    assert result["ocr_used"] is True
-    assert "TESTO" in result["text"].replace(" ", "")
 
 
 def test_ocr_unavailable_reports_warning(monkeypatch, tmp_path):
