@@ -91,7 +91,7 @@ def t_file_read_text(file_id: str, offset: int = 0, max_chars: int = DEFAULT_CHA
 
 def t_file_extract_text(file_id: str, pages: str | None = None, ocr: bool = True,
                         offset: int = 0, max_chars: int = DEFAULT_CHARS) -> dict:
-    """Extract text from a PDF stored in FilesMCP. pages: '2', '1-3', '1,4' or omitted for all. Paginated."""
+    """Extract text from a PDF stored in FilesMCP. pages: '2', '1-3', '1,4' or omitted for all. OCR requires the optional extra."""
     rec, data = STORE.read_bytes(file_id)
     if not is_pdf(rec.get("mime"), data):
         raise ValueError("Il file non è un PDF")
@@ -159,7 +159,7 @@ INSTRUCTIONS = (
     "FilesMCP espone file generici caricati dall'utente tramite interfaccia web. "
     "Usa files_list per vedere i file disponibili, file_info per i metadati, file_read_text per leggere file di testo "
     "e PDF (estrazione locale, paginata con offset/next_offset), file_extract_text per scegliere le pagine di un PDF "
-    "e vedere se è stato usato OCR, file_read_base64 per file binari piccoli. "
+    "e vedere se è stato usato l'OCR opzionale, file_read_base64 per file binari piccoli. "
     "Se ti serve un file che non è presente, usa request_file: l'utente lo vedrà nella UI web e potrà caricarlo; "
     "poi controlla requests_list o files_list. file_import_base64 permette di caricare file piccoli direttamente via MCP. "
     "I file grandi vanno caricati dalla UI web."

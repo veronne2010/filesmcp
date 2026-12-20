@@ -105,6 +105,14 @@ def test_scanned_pdf_without_ocr_reports_warning(tmp_path):
     assert any("nessun testo" in w for w in result["warnings"])
 
 
+def test_ocr_unavailable_reports_warning(monkeypatch, tmp_path):
+    data = make_scanned_pdf(tmp_path)
+    monkeypatch.setattr(pdfmod, "_ocr_page", lambda page: ("", "OCR non disponibile: installa rapidocr-onnxruntime"))
+    result = pdfmod.extract_pdf_text(data)
+    assert result["ocr_used"] is False
+    assert any("OCR non disponibile" in w for w in result["warnings"])
+
+
 def test_invalid_pdf(tmp_path):
     with pytest.raises(ValueError, match="non sembra un PDF"):
         pdfmod.extract_pdf_text(b"questo non e un pdf")

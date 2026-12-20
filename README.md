@@ -85,11 +85,12 @@ claude mcp add --transport http files-mcp http://127.0.0.1:8000/mcp --header "Au
 I PDF vengono riconosciuti dal MIME `application/pdf` o dalla firma `%PDF-`. `file_read_text` li gestisce automaticamente; `file_extract_text` permette di scegliere le pagine (`"2"`, `"1-3"`, `"1,4"`, omesso = tutte) e di disattivare l'OCR con `ocr=false`.
 
 - Testo nativo: PyMuPDF gestisce anche stream compressi con `/FlateDecode` e mantiene l'ordine di lettura, con intestazioni `===== Pagina N =====` nei documenti multipagina.
-- Scansioni: se una pagina ha poco o nessun testo estraibile, viene usato RapidOCR (modelli locali, nessun servizio esterno). La risposta include `ocr_used`, `ocr_pages`, `pages_total`, `pages_processed`, `method` e `warnings`.
+- Scansioni: se una pagina ha poco o nessun testo estraibile e l'OCR è installato, viene usato RapidOCR (modelli locali, nessun servizio esterno). La risposta include `ocr_used`, `ocr_pages`, `pages_total`, `pages_processed`, `method` e `warnings`.
 - Limiti: massimo 200 pagine per richiesta e 2.000.000 caratteri di testo; la paginazione usa `offset` / `next_offset` come per gli altri file.
 - Il file originale non viene modificato. Risorse MCP: `files://{file_id}` include metadati PDF e testo (senza OCR).
 
-Dipendenze: `PyMuPDF` (estrazione) e `rapidocr-onnxruntime` + `numpy` (OCR). Tutto avviene localmente sul server; su Vercel queste dipendenze aumentano la dimensione del bundle ma restano sotto il limite standard.
+Dipendenze base: `PyMuPDF` 1.x (la 2.x trascina onnxruntime/numpy e supera il limite Vercel) per l'estrazione. L'OCR è opzionale:
+ `pip install "files-mcp[ocr]"` (oppure `pip install rapidocr-onnxruntime`) su installazioni self-hosted/VPS. Non è incluso nel deploy Vercel perché il stack OCR supera il limite di 500 MB; senza OCR le pagine scansionate restituiscono un warning e `ocr_used=false`.
 
 ## Variabili d'ambiente
 
