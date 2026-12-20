@@ -1,0 +1,6 @@
+mcp>=1.2.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+boto3>=1.36.0
+psycopg[binary]>=3.2.0
